@@ -117,6 +117,9 @@ enum MainMenu {
         m.addItem(.separator())
         m.addItem(item("Auto Preview", #selector(ProjectDocument.toggleAutoPreview(_:)), "p", [.command, .shift]))
         m.addItem(item("9:16 Preview", #selector(ProjectDocument.togglePortraitPreview(_:))))
+        m.addItem(.separator())
+        m.addItem(item("Show Clip Info", #selector(ProjectDocument.toggleClipInfo(_:)), "i", [.command, .option]))
+        m.addItem(item("Show Title Card", #selector(ProjectDocument.toggleTitleCard(_:)), "t", [.command, .option]))
         return m
     }
 

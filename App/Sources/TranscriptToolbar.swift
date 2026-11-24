@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Above the transcript: Cut / Edit Text mode, Follow playhead, Show faces, and search.
+/// Under the video, above the transcript: Cut / Edit Text mode, Follow playhead, Show
+/// faces, Auto preview, 9:16 preview, the speaker fade, and search.
 struct TranscriptToolbar: View {
     @Bindable var model: DocumentModel
     @FocusState private var searchFocused: Bool
@@ -40,6 +41,24 @@ struct TranscriptToolbar: View {
             Toggle("Show faces", isOn: $settings.showFaces)
                 .toggleStyle(.checkbox)
                 .help("Label the faces in the video with their speaker (never exported). Needs Find Faces first.")
+
+            Toggle("Auto preview", isOn: $settings.autoPreview)
+                .toggleStyle(.checkbox)
+                .help("After an edit, play the spot that changed (⇧⌘P)")
+
+            Toggle("9:16 preview", isOn: $model.portraitPreview)
+                .toggleStyle(.checkbox)
+                .help("Play clips cropped to a 9:16 column that follows the speaker, as a 9:16 export looks")
+
+            Toggle("Clip info", isOn: $settings.showClipInfo)
+                .toggleStyle(.checkbox)
+                .help("Show the selected clip’s name, file and notes beside the video (⌥⌘I)")
+
+            Toggle("Title card", isOn: $settings.showTitleCard)
+                .toggleStyle(.checkbox)
+                .help("Show the selected clip’s title card to the right of the clip’s name and notes")
+
+            SpeakerFadeSlider(model: model).fixedSize()
 
             if model.textEditing {
                 Text("Editing words — clips and timing are kept. Changes apply when you switch back to Cut.")

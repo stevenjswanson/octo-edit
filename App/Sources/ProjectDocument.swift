@@ -332,6 +332,12 @@ final class ProjectDocument: NSDocument {
     @objc func toggleAutoPreview(_ sender: Any?) {
         MainActor.assumeIsolated { model.settings.autoPreview.toggle() }
     }
+    @objc func toggleTitleCard(_ sender: Any?) {
+        MainActor.assumeIsolated { model.settings.showTitleCard.toggle() }
+    }
+    @objc func toggleClipInfo(_ sender: Any?) {
+        MainActor.assumeIsolated { model.settings.showClipInfo.toggle() }
+    }
     @objc func togglePortraitPreview(_ sender: Any?) {
         MainActor.assumeIsolated { model.portraitPreview.toggle() }
     }
@@ -356,6 +362,14 @@ final class ProjectDocument: NSDocument {
         }
         if item.action == #selector(toggleAutoPreview(_:)) {
             (item as? NSMenuItem)?.state = MainActor.assumeIsolated { model.settings.autoPreview } ? .on : .off
+            return true
+        }
+        if item.action == #selector(toggleTitleCard(_:)) {
+            (item as? NSMenuItem)?.state = MainActor.assumeIsolated { model.settings.showTitleCard } ? .on : .off
+            return true
+        }
+        if item.action == #selector(toggleClipInfo(_:)) {
+            (item as? NSMenuItem)?.state = MainActor.assumeIsolated { model.settings.showClipInfo } ? .on : .off
             return true
         }
         if item.action == #selector(togglePortraitPreview(_:)) {

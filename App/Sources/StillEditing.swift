@@ -7,7 +7,7 @@ import FaceTrack
 import SpeakerFraming
 import Render
 
-/// The title-card still of each clip, for the clip panel: the automatic pick, the
+/// The title-card still of each clip, for the title-card pane: the automatic pick, the
 /// chosen one (`still=`), thumbnails, and the picker's candidates. Worked out in the
 /// background from cache/faces.tsv; frame scores are remembered in cache/stills.tsv.
 @MainActor @Observable
@@ -48,6 +48,9 @@ final class StillStore {
     /// Frame scores so far (nil until read from the cache).
     @ObservationIgnored var scores: [StillScore]?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    /// The last refresh started; each waits for the one before, so the shelf asking
+    /// for every clip's still works through them one at a time.
+    @ObservationIgnored private var queue: Task<Void, Never>?
 
     func reset() {
         entries = [:]; options = [:]; people = [:]; images = [:]; working = []; loadingOptions = []; latest = [:]
@@ -106,9 +109,12 @@ final class StillStore {
         if let t = i.clip.still ?? entries[id]?.automatic?.t, let quick = images[Int((t * 1000).rounded())] {
             entries[id]?.image = quick
         }
-        let s = stills(i)
-        Task {
+        let previous = queue
+        queue = Task {
+            await previous?.value
             defer { if latest[id] == i.key { working.remove(id); latest[id] = nil } }
+            guard latest[id] == i.key else { return }   // superseded while waiting
+            let s = stills(i)   // made now, so it has the scores the clips before worked out
             do {
                 let auto = try await s.automaticChoice(for: i.clip, in: i.project)
                 let chosen = i.clip.still == nil ? nil : try await s.choice(for: i.clip, in: i.project)

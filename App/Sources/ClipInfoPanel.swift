@@ -10,15 +10,19 @@ struct ClipInfoPanel: View {
 
     @State private var name = ""
     @State private var notes = ""
-    @State private var pickingStill = false
     @FocusState private var focus: Field?
     private enum Field { case name, notes }
 
     var body: some View {
         let clip = model.project.clip(clipID)
-        HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Clip").font(.headline)
+                HStack {
+                    Text("Clip").font(.headline)
+                    Spacer()
+                    Button { model.settings.showClipInfo = false } label: { Image(systemName: "sidebar.right") }
+                        .buttonStyle(.borderless)
+                        .help("Hide the clip info (⌥⌘I). A strip at the window’s right edge brings it back.")
+                }
                 HStack(spacing: 6) {
                     TextField("Clip name", text: $name)
                         .textFieldStyle(.roundedBorder)
@@ -52,7 +56,6 @@ struct ClipInfoPanel: View {
                                                     set: { model.setAutoLevels(clipID, $0) }))
                     .toggleStyle(.checkbox).controlSize(.small)
                     .help("Even out this clip's brightness, contrast and colour, as Photos' auto-enhance does. The preview shows it; exports include it.")
-                TitleStillRow(model: model, clipID: clipID, picking: $pickingStill)
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $notes)
                         .font(.callout)
@@ -69,8 +72,6 @@ struct ClipInfoPanel: View {
                 }
                 .frame(maxHeight: .infinity)
             }
-            TitleStillImage(model: model, clipID: clipID, picking: $pickingStill)
-        }
         .disabled(!model.canEdit)
         .padding(10)
         .onAppear(perform: load)

@@ -2,69 +2,81 @@ import SwiftUI
 import Core
 import SpeakerFraming
 
-/// The clip panel's title-card row: whether the still was picked automatically,
-/// and the buttons that open the picker or go back to the automatic pick.
-struct TitleStillRow: View {
+/// The pane to the right of the clip panel: the selected clip's title card as large
+/// as the pane allows, with how its still was picked and the buttons to choose
+/// another underneath. Hidden with its own button or the toolbar's Title card box.
+struct TitleCardPane: View {
     let model: DocumentModel
-    let clipID: ClipID
-    @Binding var picking: Bool
+    @State private var picking = false
+    private var settings: PlaybackSettings { model.settings }
 
     var body: some View {
         let store = model.stills
-        let clip = model.project.clip(clipID)
-        let current = store.entries[clipID]?.current
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Title card").font(.caption.weight(.semibold))
-            if let current {
-                Text((clip?.still == nil ? "Automatic · " : "Chosen · ") + StillTime.label(current.t))
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if let why = store.problem {
-                Text(why).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if store.working.contains(clipID) {
-                Text("Picking a still…").font(.caption).foregroundStyle(.secondary)
-            } else if model.faces != nil {
-                Text("No face found").font(.caption).foregroundStyle(.secondary)
+        let clipID = model.selectedClip.flatMap { model.project.clip($0)?.id }
+        let clip = clipID.flatMap { model.project.clip($0) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Title card").font(.headline)
+                Spacer()
+                Button { settings.showTitleCard = false } label: { Image(systemName: "sidebar.right") }
+                    .buttonStyle(.borderless)
+                    .help("Hide the title card (⌥⌘T). A strip at the window’s right edge brings it back.")
             }
-            HStack(spacing: 6) {
-                Button("Choose…") { openStillPicker(model, clipID, $picking) }
-                    .disabled(model.faces == nil)
-                if clip?.still != nil {
+            if let clipID, let clip {
+                let current = store.entries[clipID]?.current
+                Button { openStillPicker(model, clipID, $picking) } label: {
+                    StillThumb(image: store.entries[clipID]?.image, loading: store.working.contains(clipID))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(.plain)
+                .help("Choose the title card’s still")
+                Group {
+                    if let current {
+                        Text((clip.still == nil ? "Automatic · " : "Chosen · ") + StillTime.label(current.t))
+                    } else if let why = store.problem {
+                        Text(why).fixedSize(horizontal: false, vertical: true)
+                    } else if store.working.contains(clipID) {
+                        Text("Picking a still…")
+                    } else if model.faces != nil {
+                        Text("No face found")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Button("Choose…") { openStillPicker(model, clipID, $picking) }
+                        .disabled(model.faces == nil || !model.canEdit)
+                        .popover(isPresented: $picking, arrowEdge: .bottom) {
+                            StillPickerView(model: model, clipID: clipID, close: { picking = false })
+                        }
                     Button("Automatic") { model.setStill(clipID, nil) }
+                        .disabled(clip.still == nil || !model.canEdit)
                         .help("Go back to the automatic pick")
                 }
+                .controlSize(.small)
+            } else {
+                Text("Select a clip to see its title card.")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .controlSize(.small)
         }
-        .onAppear { model.refreshStill(clipID) }
-        .onChange(of: clipID) { _, id in picking = false; model.refreshStill(id) }
-        .onChange(of: model.revision) { _, _ in model.refreshStill(clipID) }
-        .onChange(of: model.faces?.frames.count) { _, _ in model.refreshStill(clipID) }
-        .onChange(of: store.entries[clipID] == nil) { _, gone in if gone { model.refreshStill(clipID) } }
+        .padding(10)
+        .onAppear(perform: refresh)
+        .onChange(of: clipID) { _, _ in picking = false; refresh() }
+        .onChange(of: model.revision) { _, _ in refresh() }
+        .onChange(of: model.faces?.frames.count) { _, _ in refresh() }
+        .onChange(of: store.entries.isEmpty) { _, gone in if gone { refresh() } }
     }
-}
 
-/// The title card's still at the side of the clip panel, as tall as the panel.
-/// Clicking it opens the picker.
-struct TitleStillImage: View {
-    let model: DocumentModel
-    let clipID: ClipID
-    @Binding var picking: Bool
-
-    var body: some View {
-        let store = model.stills
-        Button { openStillPicker(model, clipID, $picking) } label: {
-            StillThumb(image: store.entries[clipID]?.image, loading: store.working.contains(clipID))
-        }
-        .buttonStyle(.plain)
-        .help("Choose the title card's still")
-        .popover(isPresented: $picking, arrowEdge: .leading) {
-            StillPickerView(model: model, clipID: clipID, close: { picking = false })
-        }
+    /// Works out the selected clip's still first, then every other clip's, so stepping
+    /// through the clips shows each card at once (a no-op for those already up to date).
+    private func refresh() {
+        if let id = model.selectedClip { model.refreshStill(id) }
+        for clip in model.project.clips { model.refreshStill(clip.id) }
     }
 }
 
 @MainActor
-private func openStillPicker(_ model: DocumentModel, _ clipID: ClipID, _ picking: Binding<Bool>) {
+func openStillPicker(_ model: DocumentModel, _ clipID: ClipID, _ picking: Binding<Bool>) {
     guard model.faces != nil, model.canEdit else { return }
     model.loadStillOptions(clipID)
     picking.wrappedValue = true

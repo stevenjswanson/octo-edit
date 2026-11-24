@@ -27,8 +27,20 @@ final class PlaybackSettings {
         didSet { UserDefaults.standard.set(showFaces, forKey: "showFaces") }
     }
 
+    /// Show the title-card pane to the right of the clip panel.
+    var showTitleCard: Bool {
+        didSet { UserDefaults.standard.set(showTitleCard, forKey: "showTitleCard") }
+    }
+
+    /// Show the clip panel (name, file, notes) to the right of the video.
+    var showClipInfo: Bool {
+        didSet { UserDefaults.standard.set(showClipInfo, forKey: "showClipInfo") }
+    }
+
     init() {
         let d = UserDefaults.standard
+        showClipInfo = d.object(forKey: "showClipInfo") as? Bool ?? true
+        showTitleCard = d.object(forKey: "showTitleCard") as? Bool ?? true
         showFaces = d.object(forKey: "showFaces") as? Bool ?? false
         portraitPreview = d.object(forKey: "portraitPreview") as? Bool ?? false
         autoPreview = d.object(forKey: "autoPreview") as? Bool ?? true

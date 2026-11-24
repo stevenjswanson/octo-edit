@@ -53,7 +53,8 @@ struct DocumentView: View {
     }
 }
 
-/// The video pane, with the selected clip's name, notes and Auto preview beside it.
+/// The video pane, with the selected clip's name and notes beside it and, when shown,
+/// its title card to the right of those.
 /// The video is the selected clip exactly as it will export (omissions cut,
 /// crossfades in), or the recording itself after a click outside every clip. Both
 /// players stay alive so switching is instant.
@@ -61,38 +62,75 @@ struct VideoPane: View {
     let model: DocumentModel
     let preview: PreviewModel
     let locate: () -> Void
+
     private var settings: PlaybackSettings { model.settings }
 
     var body: some View {
-        @Bindable var settings = model.settings
-        @Bindable var model = model
+        HStack(spacing: 0) {
         HSplitView {
             video
                 .frame(minWidth: 420)
-            VStack(alignment: .leading, spacing: 0) {
-                if let id = model.selectedClip, model.project.clip(id) != nil {
-                    ClipInfoPanel(model: model, clipID: id)
-                } else {
-                    Text("Select a clip to name it and add notes.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if settings.showClipInfo {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let id = model.selectedClip, model.project.clip(id) != nil {
+                        ClipInfoPanel(model: model, clipID: id)
+                    } else {
+                        HStack {
+                            Text("Clip").font(.headline)
+                            Spacer()
+                            Button { settings.showClipInfo = false } label: { Image(systemName: "sidebar.right") }
+                                .buttonStyle(.borderless)
+                                .help("Hide the clip info (⌥⌘I). A strip at the window’s right edge brings it back.")
+                        }
+                        .controlSize(.small)
+                        .padding(10)
+                        Text("Select a clip to name it and add notes.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
-                HStack {
-                    Toggle("Auto preview", isOn: $settings.autoPreview)
-                        .toggleStyle(.checkbox).controlSize(.small)
-                        .help("After an edit, play the spot that changed (⇧⌘P)")
-                    Toggle("9:16 preview", isOn: $model.portraitPreview)
-                        .toggleStyle(.checkbox).controlSize(.small)
-                        .help("Play clips cropped to a 9:16 column that follows the speaker, as a 9:16 export looks")
+                .frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
+                .background(Color(nsColor: .underPageBackgroundColor))
+            }
+            if settings.showTitleCard {
+                TitleCardPane(model: model)
+                    .frame(minWidth: 150, idealWidth: 230, maxWidth: 520)
+                    .background(Color(nsColor: .underPageBackgroundColor))
+            }
+        }
+            // Where hidden panes were: a thin strip with a button that brings each back.
+            if !settings.showClipInfo || !settings.showTitleCard {
+                Divider()
+                VStack(spacing: 4) {
+                    if !settings.showClipInfo {
+                        stripButton("Clip info", help: "Show the clip’s name, file and notes (⌥⌘I)") {
+                            settings.showClipInfo = true
+                        }
+                    }
+                    if !settings.showTitleCard {
+                        stripButton("Title card", help: "Show the title card (⌥⌘T)") { settings.showTitleCard = true }
+                    }
                     Spacer()
                 }
-                .padding(.horizontal, 10).padding(.bottom, 4)
-                SpeakerFadeSlider(model: model)
-                    .padding(.horizontal, 10).padding(.bottom, 8)
+                .frame(width: 24)
+                .background(Color(nsColor: .windowBackgroundColor))
             }
-            .frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
-            .background(Color(nsColor: .underPageBackgroundColor))
         }
+    }
+
+    private func stripButton(_ title: String, help: String, show: @escaping () -> Void) -> some View {
+        Button(action: show) {
+            VStack(spacing: 6) {
+                Image(systemName: "sidebar.right")
+                Text(title).font(.caption).fixedSize()
+                    .rotationEffect(.degrees(90)).frame(width: 14, height: 60)
+            }
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var video: some View {
@@ -190,7 +228,7 @@ struct IssuesBanner: View {
 
 /// 9:16: how long the column takes to move to a new speaker, fading to black and back
 /// (0 cuts). A project setting, saved as `speakerFade` and used by exports; the
-/// preview rebuilds when the slider is let go.
+/// preview rebuilds when the slider is let go. Sits in the toolbar under the video.
 struct SpeakerFadeSlider: View {
     let model: DocumentModel
     @State private var value: Double?
@@ -206,6 +244,7 @@ struct SpeakerFadeSlider: View {
                 }
             }
             .controlSize(.small)
+            .frame(width: 100)
             Text(shown == 0 ? "cut" : String(format: "%.2f s", shown))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
