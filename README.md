@@ -1,7 +1,9 @@
 # OctoEdit
 
-Cut a recorded meeting into clips by editing its transcript. Stage A (this) is the
-headless pipeline: a command-line tool, with any text editor standing in for the GUI.
+Cut a recorded meeting into clips by editing its transcript. There are two front ends
+over the same libraries: the `octoedit` command-line tool, with any text editor standing
+in for a GUI, and the OctoEdit Mac app (`App/`; see `CLAUDE.md` for building it). The
+design is in `docs/design.md`.
 
 ```bash
 swift build -c release
@@ -11,7 +13,7 @@ swift build -c release
 .build/release/octoedit render meeting.octoedit
 ```
 
-Requires macOS 26 (on-device `SpeechAnalyzer`; Apple Intelligence for name suggestions).
+Requires macOS 26 (on-device `SpeechAnalyzer`; Apple Intelligence helps name speakers).
 
 ## Commands
 
@@ -20,10 +22,11 @@ Requires macOS 26 (on-device `SpeechAnalyzer`; Apple Intelligence for name sugge
 | `init --video V [--zoom Z] [--speakers "A, B" \| --no-speakers] [--no-faces] [--pre 120ms --post 180ms --crossfade 20ms] [--codec hevc\|h264] PKG` | Transcribes V on this Mac (English, first audio track), tightens word edges against the audio, takes speakers and text from the Zoom `.vtt`, and writes an un-annotated `transcript.md`. Also finds who speaks when (as `speakers` below; `--speakers` gives the roster to name voices from, `--no-speakers` skips it) and then finds faces (as `faces` below; `--no-faces` skips it and writes `faces: off`). The app's Import window does the same, with checkboxes for both. |
 | `faces PKG` | Finds faces through the video into `cache/faces.tsv` (about ⅓ of the video's length for 4K), for speaker portraits and 9:16 framing. `init` and `replace-video` do this unless told `--no-faces`; `speakers` takes `--faces`. The app does it in the background whenever the cache is missing, unless the project says `faces: off`. |
 | `speakers PKG [--speakers "A, B"] [--faces]` | Finds who speaks when from the voices: every voice change starts a paragraph, and voices are named from the roster (or Speaker 1, 2, …). Resets every speaker name; markers stay on their words. Lists turns under a second to check. |
-| `replace-video --video V PKG [--faces]` | Points the project at another video of the same recording, e.g. the high-resolution original, which may start earlier or later (in the app: File ▸ Replace Video…). Transcribes V and compares the two transcriptions (and waveforms) to find how far apart the two clocks are. If that distance is steady, the old word timings are kept and moved by it, so cuts land where they did; if the two drift, word times come from the new transcription and clips whose length changed are listed to check. Text, clips, speakers and notes are untouched. Removes `cache/faces.tsv` (it was scanned from the old video), rescans the new one and says how the speakers with a face changed (unless `faces: off` or `--no-faces`). |
+| `replace-video --video V PKG [--faces]` | Points the project at another video of the same recording, e.g. the high-resolution original, which may start earlier or later (in the app: File ▸ Replace Video…). Transcribes V and compares the two transcriptions (and waveforms) to find how far apart the two clocks are. If that distance is steady, the old word timings are kept and moved by it, so cuts land where they did; if the two drift, word times come from the new transcription and clips whose length changed are listed to check. Text, clips, speakers and notes are untouched. If V is longer (the project was begun on an excerpt), the speech it has before and after what the old video covered is added to the transcript, with speakers found as at `init` and named as the project names them; it takes the place of the Zoom-only paragraphs at that end. Removes `cache/faces.tsv` (it was scanned from the old video), rescans the new one and says how the speakers with a face changed (unless `faces: off` or `--no-faces`). |
 | `render PKG [--check] [--preview] [--clip SLUG]… [--codec …] [--framing source\|9:16] [--dest DIR]` | Exports each clip into its own folder `exports/C01-SLUG/`: `C01-SLUG-4k.mp4` (input resolution and frame rate, hardware-encoded) plus `.vtt` captions, `.timeline.json` (who speaks when and where the cuts are, on the clip's own clock) and `.md` notes of the same name. `C01` is the clip's place in the video, zero-padded (`C001` from 100 clips), so exports list in video order; `--clip` takes the bare slug. `--check` only validates; `--preview` makes fast 720p `C01-SLUG.preview.mp4` files in `exports/preview/`. |
 | `stills PKG [--clip SLUG] [--set SLUG=TIME\|N\|auto]… [--images DIR]` | Each clip's title-card still (see `still=` below): which frame, whether it was picked automatically, and its score. `--clip` lists that clip's candidates (numbered, best first, from its opening, later in the clip and the rest of the talk); `--set` chooses one by time or number, or goes back to `auto`, and saves `transcript.md`; `--images` writes them as JPEGs to look at. Needs `cache/faces.tsv`. |
-| `name PKG [--clip SLUG]… [--apply [--all]]` | Suggests titles with Apple's on-device model into the front matter. `--apply` names unnamed clips; `--all` renames every clip. |
+| `split PKG --clip SLUG --before "PHRASE"` | Splits a clip in two: the second starts at the phrase's first word (matched ignoring case and punctuation; it must occur once in the clip). Each part keeps its own omissions; the first keeps the name and notes. In the app: Clip ▸ Split Clip at Caret. |
+| `guide` | Prints the rules for marking clips in `transcript.md`, written for people and AIs (the same text as `docs/clip-annotation-for-ai.md`). |
 
 ## Marking up `transcript.md`
 
@@ -31,7 +34,7 @@ Requires macOS 26 (on-device `SpeechAnalyzer`; Apple Intelligence for name sugge
 [00:23:46.3] **Steve Swanson:**
 {clip "Budget update" -120ms} For FY27 the campus allocation is ~~{+40ms} um, let me find the, uh, {-60ms}~~ flat in nominal terms. We have three options. {/clip +250ms}
 
-{clip}[^clip-02] An unnamed clip; `octoedit name --apply` will name it. {/clip}
+{clip}[^clip-02] An unnamed clip. {/clip}
 
 [^clip-02]: Notes for a clip are footnotes keyed by its slug.
     Continuation lines are indented four spaces.
@@ -57,7 +60,7 @@ Edit the words freely: timing is re-attached on every load by aligning the text 
 `words.tsv`, so fixing a misheard word keeps its timing and deleting one shifts nothing.
 Words you type that were never spoken have no timing and are ignored for cutting.
 The tool writes each paragraph on a single line (turn on soft wrap in your editor). Saving
-from the tool (`name`) rewrites the file in that canonical form; after the first time, diffs
+from the tool (`split`, `stills --set`, `speakers`, `replace-video`) or the app rewrites the file in that canonical form; after the first time, diffs
 stay minimal.
 
 ## Package layout
